@@ -2927,5 +2927,22 @@
     "hochzeitsdatum": "",
     "bemerkungen": "Geburtsdatum = Taufe",
     "pruefen": ""
+  },
+  {
+    "id": "p201",
+    "vorname": "Anna Maria",
+    "maedchenname": "",
+    "mutter": "Maria Gertrud Dressen",
+    "vater": "Johann wilhelm",
+    "geburtsdatum": "1772-01-01",
+    "todesdatum": "",
+    "beruf": "",
+    "wohnorte": "",
+    "zweig": "17720101",
+    "erwaehnt": "",
+    "ehepartner": "",
+    "hochzeitsdatum": "",
+    "bemerkungen": "",
+    "pruefen": ""
   }
 ]
