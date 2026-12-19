@@ -216,6 +216,7 @@
     <span style="display:flex; gap:4px; flex-shrink:0">
       <button class="icon-btn" id="printBtn" title="Drucken">🖨️</button>
       <button class="icon-btn" id="saveBtn" title="Speichern">💾</button>
+      <button class="icon-btn" id="backupBtn" title="Sicherung in lokalen Ordner">📁</button>
       <button class="icon-btn" id="settingsBtn" title="Einstellungen">⚙️</button>
     </span>
   </h1>
@@ -241,7 +242,7 @@
 <div id="printArea"></div>
 
 <script>
-document.getElementById("versionLabel").textContent = "v36 · Stand: 29.10.2026, 20:48 Uhr";
+document.getElementById("versionLabel").textContent = "v37 · Stand: 19.12.2026";
 
 const LS_KEY = "familie_karlshaus_config_v2";
 const UNLOCK_KEY = "familie_karlshaus_unlocked";
@@ -413,6 +414,80 @@ function downloadData(){
   updateSaveBtn();
 }
 
+/* ---------- Lokale Sicherung in einen Wunschordner ---------- */
+const BACKUP_DB = "familie_karlshaus_backup";
+function backupDb(){
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(BACKUP_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("handles");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function backupDirGet(){
+  try {
+    const db = await backupDb();
+    return await new Promise((resolve) => {
+      const r = db.transaction("handles").objectStore("handles").get("dir");
+      r.onsuccess = () => resolve(r.result || null);
+      r.onerror = () => resolve(null);
+    });
+  } catch(e){ return null; }
+}
+async function backupDirSet(handle){
+  const db = await backupDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction("handles", "readwrite");
+    if (handle) tx.objectStore("handles").put(handle, "dir");
+    else tx.objectStore("handles").delete("dir");
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+  });
+}
+function backupSupported(){ return typeof window.showDirectoryPicker === "function"; }
+function backupFileName(){
+  const d = new Date(), z = n => String(n).padStart(2, "0");
+  return `familie-karlshaus_${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}.json`;
+}
+async function chooseBackupDir(){
+  const handle = await window.showDirectoryPicker({ id: "familie-karlshaus-backup", mode: "readwrite" });
+  await backupDirSet(handle);
+  return handle;
+}
+async function backupToFolder(forceChoose){
+  const json = JSON.stringify(state.personen, null, 2);
+  const name = backupFileName();
+  if (!backupSupported()) {
+    // Fallback (z.B. Safari, Firefox, iPhone): normaler Download, Browser fragt ggf. nach dem Ordner
+    const url = URL.createObjectURL(new Blob([json], {type: "application/json"}));
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+    setSaveStatus(`Dieser Browser kann keinen festen Ordner merken – Sicherung „${name}“ wurde heruntergeladen.`);
+    setTimeout(() => setSaveStatus(""), 6000);
+    return;
+  }
+  try {
+    let dir = forceChoose ? null : await backupDirGet();
+    if (dir) {
+      let perm = await dir.queryPermission({ mode: "readwrite" });
+      if (perm !== "granted") perm = await dir.requestPermission({ mode: "readwrite" });
+      if (perm !== "granted") dir = null;
+    }
+    if (!dir) dir = await chooseBackupDir();
+    const fh = await dir.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();
+    await w.write(json);
+    await w.close();
+    setSaveStatus(`Sicherung gespeichert: ${escapeHtml(dir.name)} / ${escapeHtml(name)}`);
+    setTimeout(() => setSaveStatus(""), 5000);
+  } catch(e) {
+    if (e && e.name === "AbortError") return; // Ordnerauswahl abgebrochen
+    setSaveStatus(`Sicherung fehlgeschlagen: ${escapeHtml(e.message || String(e))}`);
+    setTimeout(() => setSaveStatus(""), 8000);
+  }
+}
+
 async function handleSaveClick(){
   if (!state.dirty) return;
   clearTimeout(autoSaveTimer);
@@ -494,6 +569,9 @@ function renderSettingsModal(){
         <button class="btn secondary" id="cfgChangePin" style="width:100%; margin-bottom:10px">PIN ändern</button>
         ${config.pwHash ? `<button class="btn secondary" id="cfgRemovePw" style="width:100%; margin-bottom:10px">Auf Standard-PIN zurücksetzen</button>` : ""}
         <button class="btn secondary" id="cfgDownload" style="width:100%; margin-bottom:10px">daten.json herunterladen</button>
+        <button class="btn secondary" id="cfgBackupNow" style="width:100%; margin-bottom:10px">📁 Jetzt in Sicherungsordner sichern</button>
+        ${backupSupported() ? `<button class="btn secondary" id="cfgBackupDir" style="width:100%; margin-bottom:6px">Sicherungsordner ändern</button>
+        <div class="meta" id="cfgBackupDirLabel" style="margin-bottom:10px"></div>` : `<div class="meta" style="margin-bottom:10px">Hinweis: Dieser Browser kann keinen festen Sicherungsordner merken – die Sicherung wird als Download gespeichert. Mit Chrome oder Edge am Computer lässt sich ein fester Ordner wählen.</div>`}
         <hr style="border:none; border-top:1px solid var(--border); margin:16px 0">
         <div class="field">
           <label>GitHub-Token für direktes Speichern (optional)</label>
@@ -510,6 +588,14 @@ function renderSettingsModal(){
   wireOverlayClose(document.getElementById("overlay"));
   document.getElementById("cfgCancel").addEventListener("click", closeModal);
   document.getElementById("cfgDownload").addEventListener("click", downloadData);
+  document.getElementById("cfgBackupNow").addEventListener("click", () => { closeModal(); backupToFolder(false); });
+  const dirLabel = document.getElementById("cfgBackupDirLabel");
+  if (dirLabel) backupDirGet().then(h => { dirLabel.textContent = h ? `Aktueller Sicherungsordner: ${h.name}` : "Noch kein Sicherungsordner gewählt."; });
+  const dirBtn = document.getElementById("cfgBackupDir");
+  if (dirBtn) dirBtn.addEventListener("click", async () => {
+    try { const h = await chooseBackupDir(); if (dirLabel) dirLabel.textContent = `Aktueller Sicherungsordner: ${h.name}`; }
+    catch(e) { if (!e || e.name !== "AbortError") alert("Ordner konnte nicht gewählt werden: " + (e.message || e)); }
+  });
   document.getElementById("cfgSaveGhToken").addEventListener("click", () => {
     const val = document.getElementById("cfgGhToken").value.trim();
     if (val) config.ghToken = val; else delete config.ghToken;
@@ -1097,6 +1183,7 @@ function initSortControls(){
 document.getElementById("settingsBtn").addEventListener("click", () => { if (isUnlocked()) renderSettingsModal(); });
 document.getElementById("saveBtn").addEventListener("click", () => { if (isUnlocked()) handleSaveClick(); });
 document.getElementById("printBtn").addEventListener("click", () => { if (isUnlocked()) renderPrintModal(); });
+document.getElementById("backupBtn").addEventListener("click", () => { if (isUnlocked()) backupToFolder(false); });
 document.getElementById("searchInput").addEventListener("input", () => { if (!currentPersonId) renderList(); });
 document.getElementById("fabBtn").addEventListener("click", () => { if (isUnlocked()) renderPersonForm(null); });
 window.addEventListener("resize", () => {
