@@ -242,7 +242,7 @@
 <div id="printArea"></div>
 
 <script>
-document.getElementById("versionLabel").textContent = "v37 · Stand: 19.12.2026";
+document.getElementById("versionLabel").textContent = "v38 · Stand: 24.12.2026";
 
 const LS_KEY = "familie_karlshaus_config_v2";
 const UNLOCK_KEY = "familie_karlshaus_unlocked";
@@ -488,6 +488,50 @@ async function backupToFolder(forceChoose){
   }
 }
 
+/* ---------- Sicherung wiederherstellen (hochladen) ---------- */
+function pickRestoreFile(){
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".json,application/json";
+  input.addEventListener("change", async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch(e) {
+      alert("Die Datei konnte nicht gelesen werden – ist das wirklich eine Sicherung (.json)?\n\n" + e.message);
+      return;
+    }
+    if (!Array.isArray(data) || !data.every(p => p && typeof p === "object" && !Array.isArray(p) && p.id)) {
+      alert("Die Datei sieht nicht wie eine Sicherung der Familiendatenbank aus (erwartet wird eine Liste von Personen mit ID).");
+      return;
+    }
+    const ids = new Set(data.map(p => String(p.id)));
+    if (ids.size !== data.length) {
+      alert("Die Datei enthält doppelte Personen-IDs und kann nicht übernommen werden.");
+      return;
+    }
+    const msg = `Sicherung „${file.name}“ einspielen?\n\n` +
+      `Personen in der Sicherung: ${data.length}\n` +
+      `Personen aktuell: ${state.personen.length}\n\n` +
+      `Die aktuellen Daten werden komplett durch die Sicherung ersetzt.` +
+      (config.ghToken ? ` Danach wird automatisch bei GitHub gespeichert.` : ` Danach bitte mit 💾 speichern.`);
+    if (!confirm(msg)) return;
+    state.personen = data;
+    rebuildIndex();
+    state.loaded = true;
+    state.error = null;
+    closeModal();
+    render();
+    markDirty();
+    if (!config.ghToken) {
+      setSaveStatus(`Sicherung eingespielt (${data.length} Personen). Bitte mit 💾 speichern, damit die Änderung dauerhaft wird.`);
+    }
+  });
+  input.click();
+}
+
 async function handleSaveClick(){
   if (!state.dirty) return;
   clearTimeout(autoSaveTimer);
@@ -570,6 +614,7 @@ function renderSettingsModal(){
         ${config.pwHash ? `<button class="btn secondary" id="cfgRemovePw" style="width:100%; margin-bottom:10px">Auf Standard-PIN zurücksetzen</button>` : ""}
         <button class="btn secondary" id="cfgDownload" style="width:100%; margin-bottom:10px">daten.json herunterladen</button>
         <button class="btn secondary" id="cfgBackupNow" style="width:100%; margin-bottom:10px">📁 Jetzt in Sicherungsordner sichern</button>
+        <button class="btn secondary" id="cfgRestore" style="width:100%; margin-bottom:10px">⬆️ Sicherung wiederherstellen (Datei hochladen)</button>
         ${backupSupported() ? `<button class="btn secondary" id="cfgBackupDir" style="width:100%; margin-bottom:6px">Sicherungsordner ändern</button>
         <div class="meta" id="cfgBackupDirLabel" style="margin-bottom:10px"></div>` : `<div class="meta" style="margin-bottom:10px">Hinweis: Dieser Browser kann keinen festen Sicherungsordner merken – die Sicherung wird als Download gespeichert. Mit Chrome oder Edge am Computer lässt sich ein fester Ordner wählen.</div>`}
         <hr style="border:none; border-top:1px solid var(--border); margin:16px 0">
@@ -589,6 +634,7 @@ function renderSettingsModal(){
   document.getElementById("cfgCancel").addEventListener("click", closeModal);
   document.getElementById("cfgDownload").addEventListener("click", downloadData);
   document.getElementById("cfgBackupNow").addEventListener("click", () => { closeModal(); backupToFolder(false); });
+  document.getElementById("cfgRestore").addEventListener("click", pickRestoreFile);
   const dirLabel = document.getElementById("cfgBackupDirLabel");
   if (dirLabel) backupDirGet().then(h => { dirLabel.textContent = h ? `Aktueller Sicherungsordner: ${h.name}` : "Noch kein Sicherungsordner gewählt."; });
   const dirBtn = document.getElementById("cfgBackupDir");
