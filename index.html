@@ -216,7 +216,7 @@
     <span style="display:flex; gap:4px; flex-shrink:0">
       <button class="icon-btn" id="printBtn" title="Drucken">🖨️</button>
       <button class="icon-btn" id="saveBtn" title="Speichern">💾</button>
-      <button class="icon-btn" id="backupBtn" title="Sicherung in lokalen Ordner">📁</button>
+      <button class="icon-btn" id="backupBtn" title="Sicherung: sichern & wiederherstellen">📁</button>
       <button class="icon-btn" id="settingsBtn" title="Einstellungen">⚙️</button>
     </span>
   </h1>
@@ -242,7 +242,7 @@
 <div id="printArea"></div>
 
 <script>
-document.getElementById("versionLabel").textContent = "v38 · Stand: 24.12.2026";
+document.getElementById("versionLabel").textContent = "v39 · Stand: 25.12.2026";
 
 const LS_KEY = "familie_karlshaus_config_v2";
 const UNLOCK_KEY = "familie_karlshaus_unlocked";
@@ -532,6 +532,35 @@ function pickRestoreFile(){
   input.click();
 }
 
+function renderBackupModal(){
+  const root = document.getElementById("modalRoot");
+  root.innerHTML = `
+    <div class="modal-overlay" id="overlay">
+      <div class="modal">
+        <h3>📁 Sicherung</h3>
+        <button class="btn" id="bkSave" style="width:100%; margin-bottom:10px">⬇️ Jetzt sichern (${state.personen.length} Personen)</button>
+        <button class="btn secondary" id="bkRestore" style="width:100%; margin-bottom:10px">⬆️ Sicherung wiederherstellen (Datei hochladen)</button>
+        <hr style="border:none; border-top:1px solid var(--border); margin:16px 0">
+        ${backupSupported()
+          ? `<div class="meta" id="bkDirLabel" style="margin-bottom:8px"></div>
+             <button class="btn secondary" id="bkDir" style="width:100%; margin-bottom:10px">Sicherungsordner ändern</button>`
+          : `<div class="meta" style="margin-bottom:10px">Hinweis: Dieser Browser kann keinen festen Sicherungsordner merken – die Sicherung wird als Download gespeichert. Mit Chrome oder Edge am Computer lässt sich ein fester Ordner wählen.</div>`}
+        <div class="btn-row"><button class="btn secondary" id="bkClose">Schließen</button></div>
+      </div>
+    </div>`;
+  wireOverlayClose(document.getElementById("overlay"));
+  document.getElementById("bkClose").addEventListener("click", closeModal);
+  document.getElementById("bkSave").addEventListener("click", () => { closeModal(); backupToFolder(false); });
+  document.getElementById("bkRestore").addEventListener("click", pickRestoreFile);
+  const dirLabel = document.getElementById("bkDirLabel");
+  if (dirLabel) backupDirGet().then(h => { dirLabel.textContent = h ? `Sicherungsordner: ${h.name}` : "Noch kein Sicherungsordner gewählt – beim ersten Sichern wirst du gefragt."; });
+  const dirBtn = document.getElementById("bkDir");
+  if (dirBtn) dirBtn.addEventListener("click", async () => {
+    try { const h = await chooseBackupDir(); if (dirLabel) dirLabel.textContent = `Sicherungsordner: ${h.name}`; }
+    catch(e) { if (!e || e.name !== "AbortError") alert("Ordner konnte nicht gewählt werden: " + (e.message || e)); }
+  });
+}
+
 async function handleSaveClick(){
   if (!state.dirty) return;
   clearTimeout(autoSaveTimer);
@@ -613,10 +642,6 @@ function renderSettingsModal(){
         <button class="btn secondary" id="cfgChangePin" style="width:100%; margin-bottom:10px">PIN ändern</button>
         ${config.pwHash ? `<button class="btn secondary" id="cfgRemovePw" style="width:100%; margin-bottom:10px">Auf Standard-PIN zurücksetzen</button>` : ""}
         <button class="btn secondary" id="cfgDownload" style="width:100%; margin-bottom:10px">daten.json herunterladen</button>
-        <button class="btn secondary" id="cfgBackupNow" style="width:100%; margin-bottom:10px">📁 Jetzt in Sicherungsordner sichern</button>
-        <button class="btn secondary" id="cfgRestore" style="width:100%; margin-bottom:10px">⬆️ Sicherung wiederherstellen (Datei hochladen)</button>
-        ${backupSupported() ? `<button class="btn secondary" id="cfgBackupDir" style="width:100%; margin-bottom:6px">Sicherungsordner ändern</button>
-        <div class="meta" id="cfgBackupDirLabel" style="margin-bottom:10px"></div>` : `<div class="meta" style="margin-bottom:10px">Hinweis: Dieser Browser kann keinen festen Sicherungsordner merken – die Sicherung wird als Download gespeichert. Mit Chrome oder Edge am Computer lässt sich ein fester Ordner wählen.</div>`}
         <hr style="border:none; border-top:1px solid var(--border); margin:16px 0">
         <div class="field">
           <label>GitHub-Token für direktes Speichern (optional)</label>
@@ -633,15 +658,6 @@ function renderSettingsModal(){
   wireOverlayClose(document.getElementById("overlay"));
   document.getElementById("cfgCancel").addEventListener("click", closeModal);
   document.getElementById("cfgDownload").addEventListener("click", downloadData);
-  document.getElementById("cfgBackupNow").addEventListener("click", () => { closeModal(); backupToFolder(false); });
-  document.getElementById("cfgRestore").addEventListener("click", pickRestoreFile);
-  const dirLabel = document.getElementById("cfgBackupDirLabel");
-  if (dirLabel) backupDirGet().then(h => { dirLabel.textContent = h ? `Aktueller Sicherungsordner: ${h.name}` : "Noch kein Sicherungsordner gewählt."; });
-  const dirBtn = document.getElementById("cfgBackupDir");
-  if (dirBtn) dirBtn.addEventListener("click", async () => {
-    try { const h = await chooseBackupDir(); if (dirLabel) dirLabel.textContent = `Aktueller Sicherungsordner: ${h.name}`; }
-    catch(e) { if (!e || e.name !== "AbortError") alert("Ordner konnte nicht gewählt werden: " + (e.message || e)); }
-  });
   document.getElementById("cfgSaveGhToken").addEventListener("click", () => {
     const val = document.getElementById("cfgGhToken").value.trim();
     if (val) config.ghToken = val; else delete config.ghToken;
@@ -1229,7 +1245,7 @@ function initSortControls(){
 document.getElementById("settingsBtn").addEventListener("click", () => { if (isUnlocked()) renderSettingsModal(); });
 document.getElementById("saveBtn").addEventListener("click", () => { if (isUnlocked()) handleSaveClick(); });
 document.getElementById("printBtn").addEventListener("click", () => { if (isUnlocked()) renderPrintModal(); });
-document.getElementById("backupBtn").addEventListener("click", () => { if (isUnlocked()) backupToFolder(false); });
+document.getElementById("backupBtn").addEventListener("click", () => { if (isUnlocked()) renderBackupModal(); });
 document.getElementById("searchInput").addEventListener("input", () => { if (!currentPersonId) renderList(); });
 document.getElementById("fabBtn").addEventListener("click", () => { if (isUnlocked()) renderPersonForm(null); });
 window.addEventListener("resize", () => {
