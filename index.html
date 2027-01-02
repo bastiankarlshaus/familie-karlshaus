@@ -763,7 +763,7 @@ function printSelectionTableHtml(items, selectedIds){
           ${cols.map(c => `<th data-key="${c.key}" draggable="true">${escapeHtml(c.label)}<div class="colResizer" data-key="${c.key}" draggable="false"></div></th>`).join("")}
         </tr></thead>
         <tbody>
-          ${items.map(({p}) => `<tr class="datarow" style="${p.pruefen ? "background:rgba(230,160,40,.15)" : ""}">
+          ${items.map(({p}) => `<tr class="datarow" style="${p.pruefen ? "background:rgba(46,160,67,.15)" : ""}">
             <td><input type="checkbox" class="printRowChk" value="${p.id}" ${selectedIds.has(p.id) ? "checked" : ""} style="width:auto; margin:0"></td>
             ${cols.map(c => `<td class="${WRAP_KEYS.includes(c.key) ? "wrapcell" : ""}">${escapeHtml(cellDisplay(p, c.key))}</td>`).join("")}
           </tr>`).join("")}
@@ -933,8 +933,8 @@ function renderPersonForm(editId){
         <div class="field"><label>Heiratsdatum</label><input type="date" id="pfHochzeit" value="${p ? p.hochzeitsdatum||"" : ""}"></div>
         <div class="field"><label>Bemerkungen</label><textarea id="pfBemerkungen" rows="4">${p ? escapeHtml(p.bemerkungen||"") : ""}</textarea></div>
         <div class="field"><label style="display:flex; align-items:center; gap:8px; cursor:pointer">
-          <input type="checkbox" id="pfPruefen" ${p && p.pruefen ? "checked" : ""} style="width:auto">
-          ⚠️ Diese Daten müssen noch überprüft werden
+          <input type="checkbox" id="pfPruefen" ${p && p.pruefen ? "checked" : ""} style="width:20px; height:20px; accent-color:#2e8540">
+          <span style="font-size:15px; font-weight:600; color:var(--text)">Diese Daten wurden geprüft</span>
         </label></div>
         <div class="btn-row">
           <button class="btn" id="pfSave">Speichern</button>
@@ -1073,9 +1073,10 @@ function updateStickyOffsets(){
   if (headRow) document.documentElement.style.setProperty("--headRowH", headRow.offsetHeight + "px");
 }
 
+// Feld "pruefen": "ja" bedeutet "Daten wurden geprüft" (bis v39: "müssen noch überprüft werden").
 function cellDisplay(p, key){
-  if (key === "vorname") return (p.pruefen ? "⚠️ " : "") + personName(p.id);
-  if (key === "pruefen") return p.pruefen ? "⚠️ ja" : "";
+  if (key === "vorname") return (p.pruefen ? "✅ " : "") + personName(p.id);
+  if (key === "pruefen") return p.pruefen ? "✅ ja" : "";
   if (key === "geburtsdatum" || key === "todesdatum" || key === "hochzeitsdatum") return p[key] ? fmtDate(p[key]) : "";
   if (key === "wohnorte" || key === "bemerkungen") return (p[key] || "").replace(/\n/g, ", ");
   return p[key] || "";
@@ -1093,9 +1094,9 @@ function cardListHtml(items){
       p.erwaehnt ? `Quelle: ${p.erwaehnt}` : null,
       p.bemerkungen ? `📝 ${p.bemerkungen}` : null,
     ].filter(Boolean);
-    return `<div class="row" data-person="${p.id}" style="align-items:flex-start; ${p.pruefen ? "background:rgba(230,160,40,.15)" : ""}">
+    return `<div class="row" data-person="${p.id}" style="align-items:flex-start; ${p.pruefen ? "background:rgba(46,160,67,.15)" : ""}">
       <div style="min-width:0">
-        <div class="name">${p.pruefen ? "⚠️ " : ""}${escapeHtml(personName(p.id))}</div>
+        <div class="name">${p.pruefen ? "✅ " : ""}${escapeHtml(personName(p.id))}</div>
         ${lines.map(l => `<div class="sub">${escapeHtml(l)}</div>`).join("")}
       </div>
       <div class="sub">›</div>
@@ -1119,7 +1120,7 @@ function tableHtml(items){
     ${cols.map(c => `<th><input class="colFilterInput" data-key="${c.key}" placeholder="Filter…" value="${escapeHtml(columnFilters[c.key]||"")}"></th>`).join("")}
     </tr>
     </thead><tbody>
-    ${items.map(({p}) => `<tr class="datarow" data-person="${p.id}" style="${p.pruefen ? "background:rgba(230,160,40,.15)" : ""}">${cols.map(c => `<td class="${WRAP_KEYS.includes(c.key) ? "wrapcell" : ""}">${escapeHtml(cellDisplay(p, c.key))}</td>`).join("")}</tr>`).join("")}
+    ${items.map(({p}) => `<tr class="datarow" data-person="${p.id}" style="${p.pruefen ? "background:rgba(46,160,67,.15)" : ""}">${cols.map(c => `<td class="${WRAP_KEYS.includes(c.key) ? "wrapcell" : ""}">${escapeHtml(cellDisplay(p, c.key))}</td>`).join("")}</tr>`).join("")}
   </tbody></table></div>`;
 }
 
@@ -1207,7 +1208,7 @@ function renderDetail(id){
     </div>
 
     <div class="card">
-      ${p.pruefen ? `<div style="background:#e6a028; color:#20201d; border-radius:8px; padding:8px 12px; font-size:13.5px; font-weight:600; margin-bottom:10px">⚠️ Diese Daten müssen noch überprüft werden</div>` : ""}
+      ${p.pruefen ? `<div style="background:rgba(46,160,67,.15); border:1px solid #2e8540; border-radius:8px; padding:8px 12px; font-size:13.5px; font-weight:600; margin-bottom:10px"><span style="font-size:18px; vertical-align:-1px">✅</span> Diese Daten wurden geprüft</div>` : ""}
       <h2>${escapeHtml(personName(id))}</h2>
       ${p.maedchenname ? `<div class="meta">geb. ${escapeHtml(p.maedchenname)}</div>` : ""}
       ${p.beruf ? `<div class="meta">${escapeHtml(p.beruf)}</div>` : ""}
