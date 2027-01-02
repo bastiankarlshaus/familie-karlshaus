@@ -34,8 +34,19 @@
   h1{font-size:19px; margin:0 0 10px; display:flex; align-items:center; justify-content:space-between; gap:8px}
   h1 span.title{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .icon-btn{
-    background:none; border:none; color:var(--muted); font-size:20px; padding:4px 6px;
-    cursor:pointer; line-height:1;
+    position:relative; width:36px; height:36px; padding:0; border:none; border-radius:9px; color:#fff;
+    cursor:pointer; line-height:1; display:inline-flex; align-items:center; justify-content:center;
+  }
+  .icon-btn svg{width:24px; height:24px; display:block}
+  .icon-btn:hover{filter:brightness(1.12)}
+  .icon-btn:active{opacity:.7}
+  #printBtn{background:#1a6fc9}
+  #saveBtn{background:#2e8540}
+  #backupBtn{background:#f2b01e}
+  #settingsBtn{background:#7a4bb0}
+  #saveBtn.dirty::after{
+    content:""; position:absolute; top:-4px; right:-4px; width:13px; height:13px; border-radius:50%;
+    background:#e02b20; border:2px solid var(--bg);
   }
   .search-row{display:flex; gap:8px}
   input[type=text], input[type=password], input[type=date], select, textarea{
@@ -213,11 +224,11 @@
 
 <header>
   <h1><span class="title">🌳 Familie Karlshaus</span>
-    <span style="display:flex; gap:4px; flex-shrink:0">
-      <button class="icon-btn" id="printBtn" title="Drucken">🖨️</button>
-      <button class="icon-btn" id="saveBtn" title="Speichern">💾</button>
-      <button class="icon-btn" id="backupBtn" title="Sicherung: sichern & wiederherstellen">📁</button>
-      <button class="icon-btn" id="settingsBtn" title="Einstellungen">⚙️</button>
+    <span style="display:flex; gap:8px; flex-shrink:0">
+      <button class="icon-btn" id="printBtn" title="Drucken" aria-label="Drucken"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M6 2h12v5H6zM4 8h16a2 2 0 0 1 2 2v7h-4v-4H6v4H2v-7a2 2 0 0 1 2-2z"/><path fill="#fff" d="M7.5 14.5h9V22h-9z"/><path stroke="#1a6fc9" stroke-width="1.3" d="M9 17h6M9 19.5h6"/><circle cx="18.5" cy="10.5" r="1" fill="#1a6fc9"/></svg></button>
+      <button class="icon-btn" id="saveBtn" title="Speichern" aria-label="Speichern"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4 2h13l5 5v13a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path fill="#2e8540" d="M7 3.5h9V9H7zM6 13h12v7.5H6z"/><path fill="#fff" d="M12.5 4.5h2V8h-2z"/><path stroke="#fff" stroke-width="1.3" d="M8 15.5h8M8 18h8"/></svg></button>
+      <button class="icon-btn" id="backupBtn" title="Sicherung: sichern &amp; wiederherstellen" aria-label="Sicherung"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#6b4300" d="M2 6a2 2 0 0 1 2-2h5l2.5 3H20a2 2 0 0 1 2 2v2H2z"/><path fill="#fff" stroke="#6b4300" stroke-width="1.2" d="M2.6 10h18.8v8.5a1.5 1.5 0 0 1-1.5 1.5H4.1a1.5 1.5 0 0 1-1.5-1.5z"/></svg></button>
+      <button class="icon-btn" id="settingsBtn" title="Einstellungen" aria-label="Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#fff"><rect x="10" y="1.5" width="4" height="5" rx="1" transform="rotate(0 12 12)"/><rect x="10" y="1.5" width="4" height="5" rx="1" transform="rotate(45 12 12)"/><rect x="10" y="1.5" width="4" height="5" rx="1" transform="rotate(90 12 12)"/><rect x="10" y="1.5" width="4" height="5" rx="1" transform="rotate(135 12 12)"/><rect x="10" y="1.5" width="4" height="5" rx="1" transform="rotate(180 12 12)"/><rect x="10" y="1.5" width="4" height="5" rx="1" transform="rotate(225 12 12)"/><rect x="10" y="1.5" width="4" height="5" rx="1" transform="rotate(270 12 12)"/><rect x="10" y="1.5" width="4" height="5" rx="1" transform="rotate(315 12 12)"/></g><circle cx="12" cy="12" r="5.5" fill="none" stroke="#fff" stroke-width="4"/></svg></button>
     </span>
   </h1>
   <div class="meta" style="margin:-6px 0 8px" id="versionLabel"></div>
@@ -242,7 +253,7 @@
 <div id="printArea"></div>
 
 <script>
-document.getElementById("versionLabel").textContent = "v39 · Stand: 25.12.2026";
+document.getElementById("versionLabel").textContent = "v40 · Stand: 02.01.2027";
 
 const LS_KEY = "familie_karlshaus_config_v2";
 const UNLOCK_KEY = "familie_karlshaus_unlocked";
@@ -396,9 +407,8 @@ const GH_PATH = "daten.json";
 function updateSaveBtn(){
   const btn = document.getElementById("saveBtn");
   if (!btn) return;
-  btn.style.background = state.dirty ? "var(--accent)" : "none";
-  btn.style.borderRadius = state.dirty ? "8px" : "0";
-  btn.title = state.dirty ? "Änderungen speichern" : "Keine Änderungen";
+  btn.classList.toggle("dirty", state.dirty);
+  btn.title = state.dirty ? "Änderungen speichern" : "Speichern (keine Änderungen)";
 }
 function setSaveStatus(msg){
   document.getElementById("saveBarRoot").innerHTML = msg ? `<div class="savebar">${msg}</div>` : "";
